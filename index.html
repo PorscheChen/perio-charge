@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>牙周申報大全</title>
+<meta name="claude:search" content="牙周病科門診的申報代碼小工具。依序點選主治、今天的治療、牙統狀態、年齡、疾病和洗牙紀錄，右側的批價單會即時列出可以報的院內代碼、點數與注意事項。外觀像一張院內批價單，以點選按鈕為主，手機也能快速操作。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a clinical tool used between patients, fast and calm
+   IDEA the hospital charge slip (批價單) with a perforated edge, filling itself in
+   PICTURE the live slip: codes, quantities, points, warnings
+   COLOUR white ground, ink, gum rose for selection, amber for warnings
+   TYPE Noto Sans TC + IBM Plex Mono for codes
+   LAYOUT laptop: controls left, sticky slip right; phone: controls, slip, sticky code bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#17181c,#eceef2);--mut:light-dark(#5d6170,#a3a8b6);--line:light-dark(#e3e4e8,#2c2f36);--pan:light-dark(#f6f6f8,#1b1d22);--rose:light-dark(#b0144f,#ff6f9c);--rosebg:light-dark(#fbe8ef,#3a1624);--amb:light-dark(#8a5300,#ffc266);--xr:light-dark(#0b5cad,#7cb8ff);--xrbg:light-dark(#e6f0fb,#13263d);--ambbg:light-dark(#fff4e0,#33260f);--slip:light-dark(#fffdf7,#1c1d21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--rose);color:#fff;padding:22px max(4vw,16px) 20px}
+.top h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+.top p{margin:6px 0 0;font-size:15px;opacity:.92;max-width:62ch}
+.wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;padding:22px max(4vw,16px) 120px;max-width:1240px;margin:0 auto}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+<h1>牙周申報大全</h1>
+<p>點選今天的治療和病人狀況，右邊的批價單會列出可以報的代碼。</p>
+</header>
+
+<main class="wrap">
+<style>
+.grp{border-top:1px solid var(--line);padding:14px 0 16px}
+.grp:first-child{border-top:0;padding-top:0}
+.grp h2{font-size:15px;font-weight:700;margin:0 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.grp h2 small{font-weight:400;color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 14px;border:1.5px solid var(--line);background:var(--pan);border-radius:10px;cursor:pointer;text-align:left;line-height:1.25}
+.chip:hover{border-color:var(--mut)}
+.chip:focus-visible,.btn:focus-visible,select:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+.chip[aria-pressed=true]{background:var(--rosebg);border-color:var(--rose);color:var(--rose);font-weight:700}
+.chip .s{display:block;font-size:12px;font-weight:400;color:var(--mut)}
+.chip.big{min-width:5.2em;text-align:center}
+.quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:360px}
+.quad .chip{text-align:center}
+select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--pan);color:var(--ink);max-width:100%}
+.hide{display:none}
+</style>
+<section id="ctl" aria-label="輸入">
+<div class="grp"><h2>主治</h2><div class="chips" id="g-doc"></div></div>
+<div class="grp"><h2>今天的治療</h2><div class="chips" id="g-tx"></div></div>
+<div class="grp" id="w-xr"><h2>RE 的 X 光 <small id="xrhint"></small></h2><div class="chips" id="g-xr"></div></div>
+<div class="grp" id="w-plan"><h2>牙統 <small>自然牙 ≥ 16 顆，且 PD ≥ 5 mm 的牙 ≥ 6 顆</small></h2><div class="chips" id="g-plan"></div></div>
+<div class="grp" id="w-el"><h2>牙統條件</h2><div class="chips" id="g-el"></div></div>
+<div class="grp" id="w-q"><h2>今天治療的象限 <small id="qhint"></small></h2><div class="quad" id="g-q"></div></div>
+<div class="grp" id="w-age"><h2>年齡</h2><div class="chips" id="g-age"></div></div>
+<div class="grp"><h2>疾病 <small>可複選</small></h2><div class="chips" id="g-dx"></div>
+<div id="w-lvl" class="hide" style="margin-top:10px"><label for="lvl" style="font-size:14px;color:var(--mut);display:block;margin-bottom:4px">身障等級（部分負擔字母）</label><select id="lvl"></select></div></div>
+<div class="grp" id="w-hx"><h2>申報歷史 <small>先查健保雲端</small></h2><div class="chips" id="g-hx"></div></div>
+<div class="grp" id="w-pc"><h2>自費</h2><div class="chips" id="g-pc"></div></div>
+</section>
+
+<style>
+.slipcol{position:relative}
+@media(min-width:821px){.slip{position:sticky;top:16px}}
+.slip{background:var(--slip);border:1px solid var(--line);border-radius:6px;padding:20px 20px 18px;box-shadow:0 1px 0 var(--line);position:relative}
+.slip::before{content:"";position:absolute;left:0;right:0;top:-1px;height:10px;background:radial-gradient(circle at 7px -2px,var(--bg) 5px,transparent 5.5px) 0 0/14px 10px repeat-x}
+.slip .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:2px solid var(--ink);padding:6px 0 8px}
+.slip .hd b{font-size:20px}
+.slip .hd span{font-size:13px;color:var(--mut)}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:11px 0;border-bottom:1px dashed var(--line);align-items:start}
+.cd{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:15px;background:var(--rosebg);color:var(--rose);padding:3px 8px;border-radius:6px;white-space:nowrap}
+.cd.n{background:var(--pan);color:var(--ink);border:1px solid var(--line)}
+.nm{font-weight:500;line-height:1.35}
+.nm small{display:block;color:var(--mut);font-size:13px;font-weight:400;margin-top:2px}
+.qt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.qt b{font-size:17px}
+.qt small{display:block;color:var(--mut);font-size:12px}
+.empty{color:var(--mut);padding:16px 0;font-size:15px}
+.xbox{background:var(--xrbg);border-left:4px solid var(--xr);border-radius:8px;padding:10px 12px 2px 14px;margin:12px 0 4px}
+.xbox h3{margin:0;font-size:14px;color:var(--xr)}
+.xbox .rows li{border-bottom:0}
+.cd.x{background:var(--xr);color:#fff}
+.tot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-top:2px solid var(--ink);padding:10px 0 2px;margin-top:2px;font-weight:700}
+.tot b{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.nm small.em{color:var(--rose);font-weight:700;font-size:14px}
+.must{background:var(--rose);color:#fff;border-radius:8px;padding:10px 14px;margin-top:12px;font-weight:700;font-size:15px;line-height:1.4}
+.box{margin-top:14px;border-radius:8px;padding:10px 12px 10px 14px;font-size:14px}
+.box h3{margin:0 0 4px;font-size:14px}
+.box ul{margin:0;padding-left:1.1em}
+.box li{margin:3px 0}
+.warn{background:var(--ambbg);color:var(--amb);border-left:4px solid var(--amb)}
+.warn li{color:var(--ink)}
+.tip{background:var(--pan);border-left:4px solid var(--mut)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+.btn.o{background:transparent;color:var(--ink)}
+.foot{margin-top:12px;font-size:13px;color:var(--mut)}
+.bar{display:none}
+@media(max-width:820px){.bar{display:flex;position:fixed;left:0;right:0;bottom:0;gap:10px;align-items:center;padding:10px max(16px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);z-index:5}
+.bar .cs{flex:1;font-family:"IBM Plex Mono",monospace;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar a{color:var(--bg);font-weight:700;white-space:nowrap;text-decoration:underline;min-height:44px;display:flex;align-items:center}}
+</style>
+<section class="slipcol" aria-label="可以報的 charge">
+<div class="slip" id="slip">
+<div class="hd"><b id="sh">今天報</b><span id="ssub"></span></div>
+<div class="must hide" id="must">今天報 D61-300：一定要簽同意書，同一天上健保網站登錄牙統（FR 以上的醫事卡）</div>
+<div class="xbox" id="xbox"><h3>X 光：病人報到就先開單，讓他先去拍</h3><ul class="rows" id="xrows"></ul></div>
+<ul class="rows" id="rows"></ul>
+<div class="tot" id="tot"><span>今天健保點數合計<small>不含診察費、加成、自費</small></span><b id="totv"></b></div>
+<div class="box warn" id="warn"><h3>注意</h3><ul id="wl"></ul></div>
+<div class="box tip" id="tip"><h3>提醒</h3><ul id="tl"></ul></div>
+<div class="acts"><button class="btn o" id="reset" type="button">下一位病人</button></div>
+<p class="foot">依牙周交接筆記（2026/12）整理，畫面開啟時是範例病人。實際申報以 Fixed R、主治與院內規定為準。</p>
+</div>
+</section>
+</main>
+<div class="bar" id="bar"><span class="cs" id="barcs"></span><a href="#slip">看批價單</a></div>
+
+<script>
+{
+const DOCS=[['lin','林醫師'],['chang','張醫師']];
+const TX=[['spt','SPT','洗牙'],['s1','S1',''],['c1','C1',''],['c2','C2',''],['re','RE','再評估']];
+const PLAN=[['yes','牙統','S1 報洗牙'],['shift','牙統','診所洗過牙，S1 報 300'],['no','沒有牙統','']];
+const EL=[['t16','自然牙 ≥ 16 顆'],['pd6','PD ≥ 5 mm 的牙 ≥ 6 顆']];
+const AGE=[['lt65','< 65 歲'],['ge65','≥ 65 歲']];
+const DX=[['dm','糖尿病'],['htn','高血壓'],['chemo','化療／放療'],['preg','懷孕'],['dis','身心障礙'],['xero','口乾症'],['cancer','惡性腫瘤'],['cvd','心血管疾病','含中風、帕金森，不含高血壓'],['dial','洗腎','血液／腹膜透析'],['op','骨質疏鬆症','沒用藥也算'],['osteo','骨鬆藥物','雙磷酸鹽／單株抗體'],['p36','其他疾病','移植、精神、失智、甲狀腺、自體免疫等']];
+const HX=[['h90','90 天內洗過牙','本院或診所'],['h183','91–183 天內洗過牙','本院或診所'],['h391','一年內報過 D61-391',''],['f90','90 天內塗過氟',''],['rx8','本院做過牙周翻瓣手術','含今天，可塗氟'],['done','本院牙統已做完','']];
+const XR=[['vbw','FM VBW','805 × 4'],['pano','PANO','沒有後牙、要做活動假牙'],['none','今天不拍','']];
+const PC=[['perio','Periocline','自費，C1、C2 各 0.5']];
+const LVL=[['','選擇等級'],['J','J 輕｜G02-013L｜3 成'],['K','K 中｜G02-013M｜5 成'],['I','I 重｜G02-013H｜9 成'],['L','L 極重｜G02-013H｜11 成（失智）'],['Q','Q 極重｜G02-013H｜11 成（自閉）'],['W','W 發展遲緩｜G02-013M｜5 成'],['X','X 精障輕｜無加成'],['Y','Y 精障中｜G02-013P｜5 成'],['Z','Z 精障重｜G02-013P｜5 成']];
+const QN=[[1,'1 右上 UR'],[2,'2 左上 UL'],[4,'4 右下 LR'],[3,'3 左下 LL']];
+const EX=()=>({doc:'lin',tx:'c1',plan:'yes',age:'ge65',el:new Set(),dx:new Set(['dm','htn']),hx:new Set(),xr:'vbw',pc:new Set(),q:{1:1,2:0,3:0,4:1},lvl:''});
+let S=EX();
+try{const d=localStorage.getItem('perio-doc');if(d==='lin'||d==='chang')S.doc=d}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chip=(g,k,label,sub,on)=>`<button type="button" class="chip${g==='tx'||g==='age'||g==='doc'||g==='plan'?' big':''}" data-g="${g}" data-k="${k}" aria-pressed="${on}">${esc(label)}${sub?`<span class="s">${esc(sub)}</span>`:''}</button>`;
+function draw(){
+  $('g-doc').innerHTML=DOCS.map(([k,l])=>chip('doc',k,l,'',S.doc===k)).join('');
+  $('g-tx').innerHTML=TX.map(([k,l,s])=>chip('tx',k,l,s,S.tx===k)).join('');
+  const t=S.tx,cu=['c1','c2'].includes(t),d=S.dx,h=S.hx,yes=S.plan!=='no',g65=S.age==='ge65';
+  const needScale=(t==='spt'||t==='s1'||(t==='re'&&!yes))&&!h.has('h90');
+  const needFl=['spt','s1','re'].includes(t)||(cu&&S.doc==='chang');
+  const flActive=needFl&&!h.has('f90');
+  const flBase=g65||['dm','cvd','dial','osteo','cancer','chemo','dis'].some(k=>d.has(k));
+  const flElig=(flBase||h.has('rx8')||d.has('xero'));
+  const special=g65||(h.has('done')&&t==='spt')||['preg','chemo','dis','dm','cvd','dial','osteo','cancer'].some(k=>d.has(k));
+  const ageOn=needScale||flActive;
+  if(g65)d.delete('preg');
+  const dxOn=k=>!(k==='preg'&&g65)&&(!['preg','xero'].includes(k)||needScale||flActive);
+  const hxOn={h90:['spt','s1','re'].includes(t),h183:needScale&&!special,h391:needScale&&!special&&!h.has('h183'),f90:needFl&&flElig,rx8:needFl&&!flBase,done:needScale&&t==='spt'};
+  const plans=t==='re'?[['yes','牙統',''],['no','沒有牙統','']]:PLAN;
+  $('g-plan').innerHTML=plans.map(([k,l,sub])=>chip('plan',k,l,sub,t==='re'&&k==='yes'?yes:S.plan===k)).join('');
+  $('g-el').innerHTML=EL.map(([k,l])=>chip('el',k,l,'',S.el.has(k))).join('');
+  $('g-age').innerHTML=AGE.map(([k,l])=>chip('age',k,l,'',S.age===k)).join('');
+  $('g-dx').innerHTML=DX.filter(([k])=>dxOn(k)).map(([k,l,s])=>chip('dx',k,l,s||'',S.dx.has(k))).join('');
+  const hxs=HX.filter(([k])=>hxOn[k]);
+  $('g-hx').innerHTML=hxs.map(([k,l,s])=>chip('hx',k,l,s,S.hx.has(k))).join('');
+  if(S.doc==='chang'&&S.xr==='pano')S.xr='vbw';
+  $('g-xr').innerHTML=XR.filter(([k])=>!(k==='pano'&&S.doc==='chang')).map(([k,l,s])=>chip('xr',k,l,s,S.xr===k)).join('');
+  $('xrhint').textContent=S.doc==='chang'?'張醫師一律拍 FM VBW':'林醫師：一般拍 VBW，沒有後牙要做活動假牙拍 PANO';
+  $('g-pc').innerHTML=PC.map(([k,l,s])=>chip('pc',k,l,s,S.pc.has(k))).join('');
+  const st=['','≥ 4 顆','< 4 顆'];
+  $('g-q').innerHTML=QN.map(([n,l])=>{const v=S.q[n];const sub=v?(S.plan!=='no'?'治療':st[v]):'未選';return chip('q',n,l,sub,v>0)}).join('');
+  $('qhint').textContent=S.plan!=='no'?'點一下選取':'點一下切換：PD ≥ 5 mm 的牙 ≥ 4 顆 → < 4 顆 → 取消';
+  $('w-plan').classList.toggle('hide',!(cu||t==='re'));
+  $('w-el').classList.toggle('hide',t!=='s1');
+  $('w-q').classList.toggle('hide',!cu);
+  $('w-hx').classList.toggle('hide',!hxs.length);
+  $('w-age').classList.toggle('hide',!ageOn);
+  $('w-xr').classList.toggle('hide',t!=='re');
+  $('w-pc').classList.toggle('hide',!['c1','c2'].includes(t));
+  $('w-lvl').classList.toggle('hide',!(S.dx.has('dis')&&S.doc==='chang'));
+  $('lvl').value=S.lvl;
+  out();
+}
+$('lvl').innerHTML=LVL.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
+function scaling(R){
+  const d=S.dx,h=S.hx,g65=S.age==='ge65',lin=S.doc==='lin';
+  if(h.has('h90')){R.w.push('90 天內洗過牙：今天不能報洗牙代碼（可以做，不報）');return}
+  const C=[],add=(pts,items)=>C.push({pts,items});
+  if(h.has('done')&&S.tx==='spt')add(1120,[['D61-376','牙周病支持性治療（91018C）','90 天；一年內要更新 charting 和 PCR','1120 點']]);
+  if(d.has('preg'))add(920,[['D61-377','懷孕婦女牙結石清除—全口（91017C）','含 OHI、plaque control，不可再報 391','920 點']]);
+  if(!lin&&(d.has('chemo')||d.has('dis'))){const x=[['D61-390','特殊狀況牙結石清除—全口（91104C）','90 天','660 點'],['D61-391A','特定身障 Plaque control（91114C）','','250 點']];0;add(910,x)}
+  if(d.has('dm'))add(820,[['D61-041','糖尿病病人牙結石清除—全口（91089C）','90 天；含 OHI、plaque control，不可再報 391','820 點']]);
+  if(g65||['cvd','dial','osteo','cancer','chemo'].some(k=>d.has(k))||(lin&&d.has('dis')))add(820,[['D61-532','高風險疾病病人牙結石清除—全口（91090C）','90 天；之後 90 天內不能再報其他洗牙','820 點']]);
+  if(d.has('xero'))add(720,[['D61-384A','口乾症牙結石清除—全口（91005C）','90 天','720 點']]);
+  if(!h.has('h183')){const g=[['D61-384','牙結石清除—全口（91004C）','間隔 183 天','660 點']];let pt=660;if(!h.has('h391')){g.push(['D61-391','Plaque control（91014C）','每 360 天一次','100 點']);pt+=100}add(pt,g)}
+  if(!C.length){R.w.push('91–183 天內洗過牙：不能報 D61-384（間隔 183 天），也沒有其他 90 天的洗牙代碼可報');return}
+  C.sort((a,b)=>b.pts-a.pts);
+  const best=C[0];
+  best.items.forEach(x=>R.i.push({c:x[0],n:x[1],s:x[2],p:x[3],q:1}));
+  if(best.items[0][0]==='D61-384'&&h.has('h391'))R.w.push('一年內報過 D61-391，今天只報 D61-384');
+  if(best.items[0][0]==='D61-376')R.t.push('報 D61-376：一年內要更新 charting 和 PCR（牙菌斑），重存 charting 表');
+  if(lin&&(d.has('chemo')||d.has('dis')))R.t.push('林醫師不報 D61-390、D61-391A');
+  if(d.has('htn')&&!g65&&!['dm','chemo','dis','preg','cvd','dial','osteo','cancer'].some(k=>d.has(k)))R.t.push('高血壓不屬於 D61-532，也不能塗氟，另報 P3601C');
+}
+function fluoride(R){
+  const d=S.dx;
+  const ok=S.age==='ge65'||['dm','cvd','dial','osteo','cancer','chemo','dis'].some(k=>d.has(k))||S.hx.has('rx8');
+  if(!ok&&!d.has('xero'))return;
+  if(S.hx.has('f90')){R.w.push('90 天內塗過氟：P7302C（D61-006）、92072C（D61-318A）同一病人 90 天內只能擇一報');return}
+  if(ok)R.i.push({c:'D61-006',n:'高風險塗氟（P7302C）',s:'90 天',p:'500 點',q:1});
+  else R.i.push({c:'D61-318A',n:'口乾症塗氟（92072C）',s:'90 天；和 P7302C 擇一',p:'500 點',q:1});
+}
+function out(){
+  const R={i:[],w:[],t:[]},t=S.tx,d=S.dx,yes=S.plan!=='no',chang=S.doc==='chang';
+  const qs=Object.entries(S.q).filter(([,v])=>v>0),n=qs.length;
+  const qName={1:'UR',2:'UL',3:'LL',4:'LR'};
+  const cu=['c1','c2'].includes(t);
+  if(t==='spt'){scaling(R);fluoride(R)}
+  if(t==='s1'){
+    const before=R.i.length;
+    scaling(R);
+    const scaled=R.i.length>before,elig=S.el.has('t16')&&S.el.has('pd6');
+    fluoride(R);
+    if(elig&&!scaled){
+      R.i.unshift({c:'D61-300',n:'牙周統合治療（S1，診所洗過牙不能報洗牙）',s:'今天簽同意書，同一天上健保網站登錄牙統',p:'1800 點',q:1,em:1});
+      R.t.push('S1 報 300 的病人：之後 C1 報 D61-301，C2 只報麻藥，RE 報 D61-302');
+    }else if(elig)R.t.push('S1 符合牙統：今天報洗牙；C1 報 D61-300 那天再簽同意書、上健保網站登錄');
+    else if(S.el.size)R.t.push('S1 不符合牙統條件，之後 C 報 D61-304／D61-325');
+    R.t.push('S1 charting 存檔不列印；看能不能報牙統、申報歷史');
+  }
+  if(cu){
+    if(!n)R.w.push('還沒選今天治療的象限');
+    if(yes){
+      const sh=S.plan==='shift';
+      if(t==='c1'){if(sh)R.i.push({c:'D61-301',n:'牙周統合治療（C1）',s:'S1 已報 300',p:'5000 點',q:1});else R.i.push({c:'D61-300',n:'牙周統合治療（C1）',s:'今天簽同意書，同一天上健保網站登錄牙統',p:'1800 點',q:1,em:1})}
+      if(t==='c2'){if(sh)R.t.push('S1 已報 300、C1 已報 301：C2 只報麻藥');else R.i.push({c:'D61-301',n:'牙周統合治療（C2）',s:'',p:'5000 點',q:1})}
+      if(n)R.i.push({c:'D61-523',n:'局部麻醉（96001C）',s:'象限：'+qs.map(([k])=>qName[k]).join('、'),p:'120 點',q:n});
+      R.w.push('有進牙統不能報 D61-304／D61-325，也不能報洗牙代碼');
+      if(t==='c1'&&S.plan==='yes')R.t.push('牙統登錄要用 FR 以上的醫事卡');
+    }else{
+      const a=qs.filter(([,v])=>v===1),b=qs.filter(([,v])=>v===2);
+      if(a.length)R.i.push({c:'D61-304',n:'Curette（單象限 PD ≥ 5 mm 有 ≥ 4 顆）',s:'象限：'+a.map(([k])=>qName[k]).join('、'),p:'800 點',q:a.length});
+      if(b.length)R.i.push({c:'D61-325',n:'Curette（單象限 PD ≥ 5 mm < 4 顆）',s:'象限：'+b.map(([k])=>qName[k]).join('、'),p:'400 點',q:b.length});
+      if(n)R.i.push({c:'D61-523',n:'局部麻醉（96001C）',s:'象限：'+qs.map(([k])=>qName[k]).join('、'),p:'120 點',q:n});
+      R.w.push('D61-304／D61-325 不能和洗牙代碼（384、532、376、041）同時報');
+      if(d.has('dis')&&chang)R.t.push('身障病人報 304／325：印單子前打好暫存，先給張醫師看過再存檔列印');
+    }
+    if(chang)fluoride(R);else R.w.push('林醫師 C1、C2 不塗氟');
+    if(S.pc.has('perio'))R.i.push({c:'D61-394',n:'Periocline（自費）',s:'通常分兩次，C1、C2 各報 0.5；放完 30 分鐘內不能吃喝',p:'全療程 $10,000',q:0.5});
+    if(t==='c2')R.t.push('C1 到 C2 間隔一週以上；C2 後約 1.5–2 個月回來 RE');
+  }
+  if(t==='re'){
+    if(yes)R.i.push({c:'D61-302',n:'牙周統合治療 RE',s:'D61-300 到 302 要在 180 天內；最後一次 CU 到 RE > 45 天',p:'3200 點',q:1});
+    if(S.xr==='vbw')R.i.push({c:'D61-805',n:'FM VBW',s:'看 residual calculus',p:'100 點／張',q:4,x:1});
+    if(S.xr==='pano')R.i.push({c:'D61-803',n:'PANO',s:'沒有後牙、要做活動假牙',p:'600 點',q:1,x:1});
+    if(yes){R.w.push('牙統（D61-300／301／302）不能和洗牙代碼同時報：RE 不報洗牙');fluoride(R)}
+    else{scaling(R);fluoride(R)}
+    R.t.push(yes?'RE 存檔不列印，再按牙周統合照護計劃檢查表（術前選第一次 S1，術後選 RE），印出術前、術後 charting 表，PD ≥ 5 mm 的要畫螢光筆':'RE 要印出術前、術後 charting 表，PD ≥ 5 mm 的要畫螢光筆');
+  }
+  if((cu||t==='re')&&yes)R.w.push('牙統都要報同療：就醫序號 09 預防診、療程數接續上次；可在門急病歷看 IC 卡就醫序號是否和上次相同');
+  const p36=['dm','htn','op','osteo','cvd','cva','cancer','chemo','dial','p36','park'].some(k=>d.has(k));
+  if(p36){R.i.push({c:'P3601C',n:'特定疾病病人牙科就醫安全',s:'每次都可報；申報前要借醫師卡讀 VPN，查雲端病人資料',p:'100 點',q:1,nhi:1});R.t.push('P3601C 病歷要寫明：糖尿病寫 6 個月內 HbA1c 或最近一次 AC sugar；高血壓寫 3 個月內血壓值或用藥名稱；骨鬆寫相關針劑或用藥（即將用藥也要記載）')}
+  if(d.has('dis')&&chang){
+    const L=LVL.find(x=>x[0]===S.lvl);
+    if(S.lvl&&S.lvl!=='X'){const g=L[1].split('｜')[1];R.i.push({c:g,n:'身障特殊診察費（部分負擔 '+S.lvl+'）',s:L[1].split('｜')[2]||'',p:'',q:1,nhi:1})}
+    else if(!S.lvl)R.w.push('身障病人：選擇等級，部分負擔字母要搭配申報診察費代碼');
+    if(chang)R.t.push('張醫師很在乎部分負擔字母和診察費代碼要對上');
+  }
+  if(t==='spt'&&chang)R.t.push('張醫師的植牙病人下一次約回 33 號診療椅');
+  if(t==='s1'&&chang)R.t.push('張醫師：S1 不用找他檢查');
+  if(t==='s1'&&!chang)R.t.push('林醫師：S1 charting 完要請他來檢查，先開好 X 光片和 charting 表');
+  if(['c1','c2','re'].includes(t)&&chang)R.t.push('張醫師：C1、C2、RE 要請他檢查，先開好 X 光片和 charting 表');
+  if(['c1','c2'].includes(t)&&!chang)R.t.push('林醫師：C1、C2 刮完要找他 check，先開好 X 光片和 charting 表');
+  if(t==='re'&&!chang)R.t.push('林醫師：先開好 X 光片和 charting 表，自己拿著 charting 表過去，打開 VBW 跟他報告');
+  if((!chang&&['s1','c1','c2','re'].includes(t))||(chang&&['c1','c2','re'].includes(t)))R.t.push('醫師來檢查前先準備好白管');
+  const tx=TX.find(x=>x[0]===t);
+  $('sh').textContent=tx[1]+' 今天報';
+  $('ssub').textContent=(chang?'張醫師':'林醫師')+(cu||t==='re'?'｜'+(S.plan==='shift'?'牙統（S1 報 300）':yes?'牙統':'無牙統'):'');
+  $('must').classList.toggle('hide',!R.i.some(x=>x.c==='D61-300'));
+  const sum=R.i.reduce((a,x)=>{const m=/^(\d+) 點/.exec(x.p||'');return a+(m?+m[1]*x.q:0)},0);
+  $('totv').textContent=sum.toLocaleString()+' 點';$('tot').classList.toggle('hide',!sum);
+  const row=x=>`<li><span class="cd${x.x?' x':x.nhi?' n':''}">${esc(x.c)}</span><span class="nm">${esc(x.n)}${x.s?`<small${x.em?' class="em"':''}>${esc(x.s)}</small>`:''}</span><span class="qt"><b>×${x.q}</b>${x.p?`<small>${esc(x.p)}</small>`:''}</span></li>`;
+  const xi=R.i.filter(x=>x.x),oi=R.i.filter(x=>!x.x);R.i=xi.concat(oi);
+  $('xrows').innerHTML=xi.map(row).join('');$('xbox').classList.toggle('hide',!xi.length);
+  $('rows').innerHTML=oi.length?oi.map(row).join(''):(xi.length?'':'<li class="empty">目前沒有可以報的代碼</li>');
+  $('wl').innerHTML=R.w.map(x=>`<li>${esc(x)}</li>`).join('');$('warn').classList.toggle('hide',!R.w.length);
+  $('tl').innerHTML=R.t.map(x=>`<li>${esc(x)}</li>`).join('');$('tip').classList.toggle('hide',!R.t.length);
+  S.txt=R.i.map(x=>x.c+(x.q!==1?' ×'+x.q:'')).join('\n');
+  $('barcs').textContent=R.i.length?R.i.map(x=>x.c+(x.q!==1?'×'+x.q:'')).join('  '):'沒有代碼';
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  const g=b.dataset.g,k=b.dataset.k;
+  if(['doc','tx','plan','age','xr'].includes(g)){S[g]=k;if(g==='doc'){try{localStorage.setItem('perio-doc',k)}catch(err){}}}
+  else if(g==='q'){const v=S.q[k];S.q[k]=S.plan!=='no'?(v?0:1):(v+1)%3}
+  else{const set=S[g];set.has(k)?set.delete(k):set.add(k);if(g==='hx'&&k==='h90'&&set.has('h90'))set.delete('h183');if(g==='hx'&&k==='h183'&&set.has('h183'))set.delete('h90')}
+  if(g==='plan')for(const q in S.q)if(S.q[q])S.q[q]=1;
+  draw();
+});
+$('lvl').addEventListener('change',e=>{S.lvl=e.target.value;out()});
+$('reset').addEventListener('click',()=>{const doc=S.doc;S={doc,tx:'spt',plan:'yes',age:'lt65',el:new Set(),dx:new Set(),hx:new Set(),xr:'vbw',pc:new Set(),q:{1:0,2:0,3:0,4:0},lvl:''};draw();window.scrollTo({top:0})});
+draw();
+}
+</script>
+</body>
+</html>
