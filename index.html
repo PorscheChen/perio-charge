@@ -116,7 +116,7 @@ select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1.5px
 <section class="slipcol" aria-label="可以報的 charge">
 <div class="slip" id="slip">
 <div class="hd"><b id="sh">今天報</b><span id="ssub"></span></div>
-<div class="must hide" id="must">今天報 D61-300：一定要簽同意書，同一天上健保網站登錄牙統（FR 以上的醫事卡）</div>
+<div class="must hide" id="must"></div>
 <div class="xbox" id="xbox"><h3>X 光：病人報到就先開單，讓他先去拍</h3><ul class="rows" id="xrows"></ul></div>
 <ul class="rows" id="rows"></ul>
 <div class="tot" id="tot"><span>今天健保點數合計<small>不含診察費、加成、自費</small></span><b id="totv"></b></div>
@@ -253,7 +253,7 @@ function out(){
     }
     if(chang)fluoride(R);else R.w.push('林醫師 C1、C2 不塗氟');
     if(S.pc.has('perio'))R.i.push({c:'D61-394',n:'Periocline（自費）',s:'通常分兩次，C1、C2 各報 0.5；放完 30 分鐘內不能吃喝',p:'全療程 $10,000',q:0.5});
-    if(t==='c2')R.t.push('C1 到 C2 間隔一週以上；C2 後約 1.5–2 個月回來 RE');
+    if(t==='c2')R.t.push(yes?'C1 到 C2 間隔一週以上':'C1 到 C2 間隔一週以上；C2 後約 1.5–2 個月回來 RE');
   }
   if(t==='re'){
     if(yes)R.i.push({c:'D61-302',n:'牙周統合治療 RE',s:'D61-300 到 302 要在 180 天內；最後一次 CU 到 RE > 45 天',p:'3200 點',q:1});
@@ -282,7 +282,10 @@ function out(){
   const tx=TX.find(x=>x[0]===t);
   $('sh').textContent=tx[1]+' 今天報';
   $('ssub').textContent=(chang?'張醫師':'林醫師')+(cu||t==='re'?'｜'+(S.plan==='shift'?'牙統（S1 報 300）':yes?'牙統':'無牙統'):'');
-  $('must').classList.toggle('hide',!R.i.some(x=>x.c==='D61-300'));
+  const M=[];
+  if(R.i.some(x=>x.c==='D61-300'))M.push('今天報 D61-300：一定要簽同意書，同一天上健保網站登錄牙統（FR 以上的醫事卡）');
+  if(t==='c2'&&yes)M.push('記得約 RE 時間：和這次 C2 間隔 45 天以上；整個牙統療程（D61-300 到 D61-302）不能超過 180 天');
+  $('must').innerHTML=M.map(esc).join('<br><br>');$('must').classList.toggle('hide',!M.length);
   const sum=R.i.reduce((a,x)=>{const m=/^(\d+) 點/.exec(x.p||'');return a+(m?+m[1]*x.q:0)},0);
   $('totv').textContent=sum.toLocaleString()+' 點';$('tot').classList.toggle('hide',!sum);
   const row=x=>`<li><span class="cd${x.x?' x':x.nhi?' n':''}">${esc(x.c)}</span><span class="nm">${esc(x.n)}${x.s?`<small${x.em?' class="em"':''}>${esc(x.s)}</small>`:''}</span><span class="qt"><b>×${x.q}</b>${x.p?`<small>${esc(x.p)}</small>`:''}</span></li>`;
