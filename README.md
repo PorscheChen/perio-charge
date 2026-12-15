@@ -1,5 +1,11 @@
 # perio-charge — 牙周申報大全
 
+> **本專案專為長庚紀念醫院（Chang Gung Memorial Hospital, CGMH）設計。**
+> 工具中的院內代碼、點數與申報規則僅適用於 CGMH，不適用於其他醫院或診所。
+>
+> This project is built specifically for CGMH. The internal charge codes,
+> points, and reporting rules in this tool apply to CGMH only.
+
 牙周病科門診的健保申報代碼小工具。依序點選主治、今天的治療與病人狀況，
 右側的「批價單」會即時列出今天可以申報的院內代碼、數量、點數與注意事項，
 設計成在病人與病人之間快速操作，手機也能用。
@@ -53,6 +59,6 @@
 
 ## 注意事項
 
-本工具依牙周交接筆記（2026/12）整理，內含特定主治的申報習慣，
+本工具專為長庚紀念醫院（CGMH）設計，依牙周交接筆記（2026/12）整理，內含特定主治的申報習慣，
 **不是健保署或醫院的官方規定**。代碼、點數與申報規則可能變更，
 實際申報請以 Fixed R、主治醫師與院內規定為準，並先查健保雲端確認申報歷史。
