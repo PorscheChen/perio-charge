@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19
+
+- SPT renamed to SPT／SO with an OHI reminder (check brushing, floss and
+  interdental brush technique); Periocline renamed to Periocure with a
+  fridge-storage / chart-number registration reminder.
+- S1: add D61-387 perio emergency treatment (150 points) when the patient
+  had scaling at a clinic and nothing else is reportable today.
+- 牙統同療 course number (療程 1–4) now shown as a badge on the
+  D61-300/301/302 (or anesthesia) line with the same-course reminder.
+- RE plan options now match other visits (including S1 報 300 shift).
+
 ## 2026-12-15
 
 - Adjust reminder for the date interval between C2 and RE: the NHI minimum
