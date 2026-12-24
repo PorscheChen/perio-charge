@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24
+
+- P3601C: osteoporosis now counts only when the patient is about to start
+  or is already on osteoporosis medication; the two options were relabelled.
+
 ## 2026-12-19
 
 - SPT renamed to SPT/SO with an OHI reminder (check brushing, floss and
